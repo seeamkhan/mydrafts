@@ -346,6 +346,11 @@ def summarize(msgs, sessions, start, end):
     }
 
 
+def summarize_until(msgs, sessions, start, end, cutoff):
+    """Like summarize(start, end) but only counting replies before cutoff."""
+    return summarize([r for r in msgs if r["ts"] < cutoff], sessions, start, end)
+
+
 # ---------------------------------------------------------------- meter
 
 METER_RE = {
@@ -413,7 +418,7 @@ def _delta(cur, prev):
         return '<span class="sub">no data last week</span>'
     ch = (cur - prev) / prev * 100
     cls, arrow = ("up", "&#9650;") if ch > 0 else ("down", "&#9660;")
-    return f'<span class="{cls}">{arrow} {abs(ch):.0f}%</span> <span class="sub">vs last week</span>'
+    return f'<span class="{cls}">{arrow} {abs(ch):.0f}%</span> <span class="sub">vs same point last week</span>'
 
 
 def _hbars(items, color="var(--bar)", limit=8):
@@ -534,7 +539,12 @@ def cmd_report(a):
     msgs, sessions, fresh = scan(sources, pstart, end, skipped_ids(a.skip_sessions))
     classify(sessions, rules)
     cur = summarize(msgs, sessions, start, end)
+    # A week in progress is compared with last week up to the same point,
+    # not with a whole week (Monday morning would always look like -90%).
+    now = dt.datetime.now().astimezone()
     prev = summarize(msgs, sessions, pstart, start)
+    if start <= now < end:
+        prev = summarize_until(msgs, sessions, pstart, start, pstart + (now - start))
     meter = None
     if a.meter == "live":
         meter = run_meter()
