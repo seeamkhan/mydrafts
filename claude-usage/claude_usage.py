@@ -497,7 +497,8 @@ def render_html(cur, prev, meter, fresh, refresh_url=None, title="Claude usage")
 Unknown job share: {cur['unknown_job_share'] * 100:.0f}% of job usage. Sources: {src}</footer>
 </main><script>
 document.getElementById('reload').onclick=async function(){{var u={js_url};this.disabled=true;this.textContent='Reloading...';
-try{{if(u){{var r=await fetch(u,{{method:'POST'}});if(!r.ok)throw new Error(r.status);}}location.reload();}}
+try{{if(u){{var r=await fetch(u,{{method:'POST',credentials:'same-origin'}});
+if(!r.ok&&r.status!==404&&r.status!==405)throw new Error(r.status);}}location.reload();}}
 catch(e){{this.textContent='Reload failed ('+e.message+')';this.disabled=false;}}}};
 </script></body></html>"""
 
