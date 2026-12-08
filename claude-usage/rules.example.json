@@ -1,0 +1,10 @@
+{
+  "_note": "Names for background jobs and projects. First match wins. Every key is a case-insensitive regex. Keys: prompt (first prompt of the session), cwd, title, entrypoint, source.",
+  "jobs": [
+    {"name": "Nightly code review", "prompt": "^Review the open pull requests"},
+    {"name": "Docs bot", "cwd": "/docs-bot"}
+  ],
+  "projects": [
+    {"name": "my-app", "cwd": "/my-app(/|$)"}
+  ]
+}
