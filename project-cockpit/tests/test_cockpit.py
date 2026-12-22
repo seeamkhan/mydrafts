@@ -190,6 +190,38 @@ class Build(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class ReadAloud(unittest.TestCase):
+    def setUp(self):
+        self.root = make_repo()
+        c.init(c.Repo(self.root))
+        self.out = self.root / ".cockpit" / "site"
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_every_page_links_the_script(self):
+        c.Site(c.Repo(self.root), self.out).build()
+        self.assertTrue((self.out / "read-aloud.js").exists())
+        for page in self.out.rglob("*.html"):
+            pre = "../" * (len(page.relative_to(self.out).parts) - 1)
+            self.assertIn(f'<script src="{pre}read-aloud.js"', page.read_text(), page)
+
+    def test_config_turns_it_off(self):
+        cfg = self.root / ".cockpit" / "config.json"
+        data = json.loads(cfg.read_text()) if cfg.exists() else {}
+        cfg.write_text(json.dumps({**data, "read_aloud": False}))
+        c.Site(c.Repo(self.root), self.out).build()
+        self.assertFalse((self.out / "read-aloud.js").exists())
+        self.assertNotIn("read-aloud.js", (self.out / "index.html").read_text())
+
+    def test_copy_matches_the_standalone_tool(self):
+        original = c.KIT_DIR.parent / "read-aloud" / "read-aloud.js"
+        if not original.exists():
+            self.skipTest("kit is used on its own")
+        self.assertEqual(original.read_text(), (c.TEMPLATES / "read-aloud.js").read_text(),
+                         "copy read-aloud/read-aloud.js to project-cockpit/templates/")
+
+
 class Markdown(unittest.TestCase):
     def test_builtin_renderer(self):
         out = c.mini_markdown("# Title\n\nSome **bold** and `code`.\n\n- [x] done\n- [ ] open\n  - nested\n\n"

@@ -183,6 +183,13 @@ with `tailscale serve` (never `funnel`). The macOS Tailscale app cannot serve
 a folder, so on a Mac keep `cockpit serve --port 8765 --rebuild-every 300`
 running and add `--port 8765`; Tailscale then proxies to it. `--off` stops it.
 
+## Listening instead of reading
+
+Every dashboard page has a READ button at the top right, with pause, stop and a
+speed control. It is the [`read-aloud`](../read-aloud/) script from this repo,
+bundled in `templates/`. Turn it off with `"read_aloud": false`. It uses a
+voice on the device when there is one, so the text stays there.
+
 ## Configuration
 
 `.cockpit/config.json`:
@@ -196,6 +203,7 @@ running and add `--port 8765`; Tailscale then proxies to it. `--off` stops it.
 | `plans_dir` | `plans` | Where plan and context files go |
 | `site_out` | `.cockpit/site` | Dashboard output |
 | `logs_in_site` | `true` | Put log tails on the dashboard |
+| `read_aloud` | `true` | READ button on every dashboard page (the browser's own voice; log lines are skipped) |
 | `log_tail_lines` | `200` | Lines per log |
 | `renderer` | `auto` | `auto` uses the `markdown` package if installed, `builtin` always uses the bundled renderer |
 

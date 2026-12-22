@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>read-aloud demo</title>
+<style>body{font:17px/1.6 system-ui,sans-serif;max-width:640px;margin:60px auto;padding:0 16px}</style>
+</head>
+<body>
+<main>
+<h1>Read aloud demo</h1>
+<p>Tap READ at the top right. Each paragraph is <b>highlighted</b> while you listen.</p>
+<ul><li>Tap PAUSE to stop here, and RESUME to carry on.</li><li>Tap 1x to change the speed.</li></ul>
+<details><summary>A closed section</summary><p>This is read only if you open the section first.</p></details>
+<p hidden>Hidden text is never read.</p>
+<p data-read-aloud="off">This paragraph opted out, so it is skipped.</p>
+<pre>code blocks are skipped too</pre>
+<p>That is the end.</p>
+</main>
+<script src="read-aloud.js" defer></script>
+</body>
+</html>

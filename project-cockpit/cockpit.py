@@ -45,7 +45,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 KIT_DIR = Path(__file__).resolve().parent
 TEMPLATES = KIT_DIR / "templates"
 
@@ -74,6 +74,7 @@ DEFAULT_CONFIG = {
     "plans_dir": "plans",
     "site_out": ".cockpit/site",
     "logs_in_site": True,
+    "read_aloud": True,
     "log_tail_lines": 200,
     "renderer": "auto",
 }
@@ -1139,12 +1140,14 @@ class Site:
     def page(self, page: str, title: str, body: str) -> None:
         path = self.out / page
         path.parent.mkdir(parents=True, exist_ok=True)
+        reader = (f'<script src="{self.rel_prefix(page)}read-aloud.js" data-root="main" data-skip=".log" defer></script>'
+                  if self.repo.config.get("read_aloud", True) else "")
         path.write_text(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)} | {html.escape(self.title)}</title><style>{CSS}</style></head>
 <body><div class="wrap"><nav>{self.nav(page)}</nav><main>{body}
 <p class="meta" style="margin-top:40px">Built {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} by project-cockpit {VERSION}</p>
-</main></div><script>{SEARCH_JS}</script></body></html>""", encoding="utf-8")
+</main></div><script>{SEARCH_JS}</script>{reader}</body></html>""", encoding="utf-8")
 
     def link_doc(self, d: Doc, page: str) -> str:
         return (f'<a href="{self.rel_prefix(page)}{self.doc_href(d.rel)}">{STATUS_ICON[d.status]} '
@@ -1174,6 +1177,8 @@ class Site:
         if self.out.exists():
             shutil.rmtree(self.out)
         self.out.mkdir(parents=True)
+        if self.repo.config.get("read_aloud", True):
+            shutil.copy2(TEMPLATES / "read-aloud.js", self.out / "read-aloud.js")
         for d in self.docs:
             page = self.doc_href(d.rel)
             body = md_to_html(d.body, self.repo.config.get("renderer", "auto"))
