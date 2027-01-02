@@ -23,6 +23,7 @@ WARN_AT, HIGH_AT = 60, 80  # percent: green below 60, orange from 60, red from 8
 # 256-colour codes that stay readable on light and dark terminals
 GREEN, ORANGE, RED, GREY = 34, 166, 160, 244
 INSTALLED_NAME = "context_bar.py"
+FOLDER = "📁 "  # takes 3 columns: the icon counts as 2
 
 
 def paint(text: str, code: int) -> str:
@@ -80,9 +81,9 @@ def render(data: dict, columns: int) -> str:
     start = ws.get("project_dir") or now
     lines = [context_line(data.get("context_window") or {})]
     if start:
-        lines.append("Folder  " + short_path(start, room - 8))
+        lines.append(FOLDER + short_path(start, room - 3))
     if now and now != start:
-        lines.append("Now in  " + short_path(now, room - 8))
+        lines.append(FOLDER + "now in " + short_path(now, room - 10))
     return "\n".join(lines)
 
 

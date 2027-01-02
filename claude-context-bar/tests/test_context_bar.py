@@ -31,7 +31,7 @@ class Render(unittest.TestCase):
     def test_bar_and_folder(self):
         _, lines = show(session(42))
         self.assertEqual(lines, ["Context " + "█" * 8 + "░" * 12 + " 42% used (84k tokens)",
-                                 "Folder  /work/app"])
+                                 "📁 /work/app"])
 
     def test_colour_changes_as_it_fills(self):
         for pct, code in ((59, 34), (60, 166), (79, 166), (80, 160), (100, 160)):
@@ -46,16 +46,16 @@ class Render(unittest.TestCase):
 
     def test_shows_current_folder_only_when_it_moved(self):
         _, lines = show(session(5, current="/work/app/docs"))
-        self.assertEqual(lines[1:], ["Folder  /work/app", "Now in  /work/app/docs"])
+        self.assertEqual(lines[1:], ["📁 /work/app", "📁 now in /work/app/docs"])
 
     def test_home_is_shortened(self):
         home = os.path.expanduser("~")
-        self.assertEqual(show(session(5, project=home + "/x", current=home + "/x"))[1][1], "Folder  ~/x")
+        self.assertEqual(show(session(5, project=home + "/x", current=home + "/x"))[1][1], "📁 ~/x")
 
     def test_long_path_fits_and_keeps_the_end(self):
         path = "/a" + "/folder" * 30 + "/last"
         _, lines = show(session(5, project=path, current=path), columns="60")
-        self.assertLessEqual(len(lines[1]), 56)
+        self.assertLessEqual(len(lines[1]) + 1, 56)  # the icon is 2 columns wide
         self.assertTrue(lines[1].endswith("/last"))
 
     def test_control_characters_are_dropped(self):

@@ -7,10 +7,10 @@ Two things at the bottom of the Claude Code terminal:
 
 ```
 Context ████████░░░░░░░░░░░░ 42% used (84k tokens)
-Folder  ~/src/my-project
+📁 ~/src/my-project
 ```
 
-If Claude moves to another folder during the session, a third line shows it (`Now in`).
+If Claude moves to another folder during the session, a third line shows it (`📁 now in ...`).
 
 ## Turn it on
 
