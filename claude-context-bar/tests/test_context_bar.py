@@ -31,7 +31,7 @@ class Render(unittest.TestCase):
     def one(self, data, columns="120"):
         _, lines = show(data, columns)
         self.assertEqual(len(lines), 1)
-        self.assertLessEqual(len(lines[0]) + lines[0].count("📁"), int(columns) - 4)
+        self.assertLessEqual(len(lines[0]) + lines[0].count("📁") + lines[0].count("🌿"), int(columns) - 4)
         return lines[0]
 
     def test_bar_and_folder_on_one_line(self):
@@ -73,6 +73,26 @@ class Render(unittest.TestCase):
             line = self.one(session(5, project=path, current=path), columns)
             self.assertIn("…", line)
             self.assertTrue(line.endswith("/last"))
+
+    def test_branch_shows_only_in_a_git_repo(self):
+        def git(*args):
+            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com",
+                            "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+        with tempfile.TemporaryDirectory() as repo:
+            data = session(42, project=repo, current=repo)
+            self.assertNotIn("🌿", self.one(data, "200"))
+            git("init", "-q")
+            git("checkout", "-q", "-b", "my-branch")  # a new repo with no commits works too
+            self.assertTrue(self.one(data, "200").endswith("  🌿 my-branch"))
+            git("commit", "-q", "--allow-empty", "-m", "x")
+            sub = os.path.join(repo, "sub")
+            os.mkdir(sub)
+            self.assertTrue(self.one(session(42, project=sub, current=sub), "200").endswith("🌿 my-branch"))
+            git("checkout", "-q", "-b", "long-" + "x" * 60)
+            for columns in ("50", "70", "100"):
+                self.one(data, columns)  # checks that it fits
+            git("checkout", "-q", "--detach")
+            self.assertRegex(self.one(data, "200"), r"🌿 [0-9a-f]{7,}$")
 
     def test_control_characters_are_dropped(self):
         out, lines = show(session(5, project="/a\033[2Jb\nc", current="/a\033[2Jb\nc"))

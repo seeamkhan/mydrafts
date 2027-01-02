@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Claude Code status line, on one row: a context bar, and the folder the session started in.
+"""Claude Code status line, on one row: a context bar, the folder the
+session started in, and its git branch.
 
 Claude Code pipes session JSON to this script and shows what it prints.
 Standard library only. No network, no tokens.
@@ -15,6 +16,7 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -24,6 +26,8 @@ WARN_AT, HIGH_AT = 60, 80  # percent: green below 60, orange from 60, red from 8
 GREEN, ORANGE, RED, GREY = 34, 166, 160, 244
 INSTALLED_NAME = "context_bar.py"
 FOLDER = "📁 "
+BRANCH = "🌿 "
+BRANCH_MAX = 30
 
 
 def paint(text: str, code: int) -> str:
@@ -55,8 +59,22 @@ def short_path(path: str, room: int) -> str:
 
 
 def width(text: str) -> int:
-    """Columns on screen: colour codes take none, the folder icon takes two."""
-    return len(re.sub(r"\033\[[0-9;]*m", "", text)) + text.count("📁")
+    """Columns on screen: colour codes take none, the icons take two."""
+    return len(re.sub(r"\033\[[0-9;]*m", "", text)) + text.count("📁") + text.count("🌿")
+
+
+def git_branch(folder: str) -> str:
+    """Branch name, a short commit id if no branch is checked out, or "" outside git."""
+    for args in (["symbolic-ref", "--short", "-q", "HEAD"], ["rev-parse", "--short", "-q", "HEAD"]):
+        try:
+            r = subprocess.run(["git", "-C", folder, *args], stdin=subprocess.DEVNULL, capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=1)
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+        name = clean(r.stdout.strip())
+        if r.returncode == 0 and name:
+            return name if len(name) <= BRANCH_MAX else name[:BRANCH_MAX - 1] + "…"
+    return ""
 
 
 def context_part(ctx: dict, bar: int, with_tokens: bool) -> str:
@@ -90,7 +108,9 @@ def render(data: dict, columns: int) -> str:
     left_parts = [context_part(ctx, 20, True), context_part(ctx, 20, False), context_part(ctx, 10, False)]
     if not start:
         return left_parts[0]
-    folders = [short_path(start, 10_000)]
+    branch = git_branch(start)
+    branch = f"  {BRANCH}{branch}" if branch else ""
+    folders = [short_path(start, 10_000) + branch]
     if now and now != start:
         inside = now.startswith(start.rstrip(os.sep) + os.sep)
         moved = clean(os.path.relpath(now, start)) if inside else short_path(now, 10_000)
@@ -101,7 +121,10 @@ def render(data: dict, columns: int) -> str:
             if width(line) <= room:
                 return line
     left = f"{left_parts[-1]}  {FOLDER}"
-    return left + short_path(start, room - width(left))
+    path_room = room - width(left) - width(branch)
+    if path_room < 12:  # very narrow: the folder matters more than the branch
+        path_room, branch = room - width(left), ""
+    return left + short_path(start, path_room) + branch
 
 
 def claude_dir() -> str:
