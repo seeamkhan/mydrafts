@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Claude Code status line: a context bar, and the folder the session started in.
+
+Claude Code pipes session JSON to this script and shows what it prints.
+Standard library only. No network, no tokens.
+
+  python3 context_bar.py --install     copy to ~/.claude and turn it on
+  python3 context_bar.py --uninstall   turn it off
+  python3 context_bar.py --demo        show what it looks like
+"""
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import shutil
+import sys
+import tempfile
+import time
+
+BAR_WIDTH = 20
+WARN_AT, HIGH_AT = 60, 80  # percent: green below 60, orange from 60, red from 80
+# 256-colour codes that stay readable on light and dark terminals
+GREEN, ORANGE, RED, GREY = 34, 166, 160, 244
+INSTALLED_NAME = "context_bar.py"
+
+
+def paint(text: str, code: int) -> str:
+    return f"\033[38;5;{code}m{text}\033[0m"
+
+
+def clean(text: str) -> str:
+    """Drop control characters, so an odd folder name cannot move the cursor."""
+    return "".join(c for c in text if c.isprintable())
+
+
+def tokens(n: float) -> str:
+    if n >= 999_500:
+        return f"{n / 1_000_000:.1f}M"
+    return f"{n / 1000:.0f}k" if n >= 1000 else str(int(n))
+
+
+def short_path(path: str, room: int) -> str:
+    """~ for home; if still too long, cut the middle and keep both ends."""
+    home = os.path.expanduser("~")
+    if path == home or path.startswith(home + os.sep):
+        path = "~" + path[len(home):]
+    path = clean(path)
+    if len(path) <= room:
+        return path
+    keep = max(room - 1, 8)
+    head = keep // 3
+    return path[:head] + "…" + path[-(keep - head):]
+
+
+def context_line(ctx: dict) -> str:
+    pct = ctx.get("used_percentage")
+    if pct is None:  # no reply yet in this session
+        return "Context " + paint("░" * BAR_WIDTH, GREY) + " starts after the first reply"
+    shown = max(0, min(100, pct))
+    filled = round(shown * BAR_WIDTH / 100)
+    if shown > 0:
+        filled = max(filled, 1)
+    colour = RED if shown >= HIGH_AT else ORANGE if shown >= WARN_AT else GREEN
+    line = (
+        "Context "
+        + paint("█" * filled, colour)
+        + paint("░" * (BAR_WIDTH - filled), GREY)
+        + " "
+        + paint(f"{shown:.0f}% used", colour)
+    )
+    used = ctx.get("total_input_tokens")
+    return line + (f" ({tokens(used)} tokens)" if used else "")
+
+
+def render(data: dict, columns: int) -> str:
+    room = max(columns - 4, 20)  # Claude Code needs 4 columns of spacing
+    ws = data.get("workspace") or {}
+    now = ws.get("current_dir") or data.get("cwd") or ""
+    start = ws.get("project_dir") or now
+    lines = [context_line(data.get("context_window") or {})]
+    if start:
+        lines.append("Folder  " + short_path(start, room - 8))
+    if now and now != start:
+        lines.append("Now in  " + short_path(now, room - 8))
+    return "\n".join(lines)
+
+
+def claude_dir() -> str:
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+
+
+def read_settings(path: str) -> dict:
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def write_settings(path: str, data: dict) -> None:
+    """Back up, then swap the file in one step."""
+    path = os.path.realpath(path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".settings-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    if os.path.exists(path):
+        shutil.copy2(path, f"{path}.bak-context-bar-{time.strftime('%Y%m%d-%H%M%S')}")
+        shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+
+
+def is_ours(status: dict | None) -> bool:
+    return INSTALLED_NAME in (status or {}).get("command", "")
+
+
+def install(force: bool) -> int:
+    folder = claude_dir()
+    os.makedirs(folder, exist_ok=True)
+    settings = os.path.join(folder, "settings.json")
+    data = read_settings(settings)
+    old = data.get("statusLine")
+    if old and not is_ours(old) and not force:
+        print(f"You already have a status line: {old}\nNothing changed. Add --force to replace it.")
+        return 1
+    target = os.path.join(folder, INSTALLED_NAME)
+    if os.path.realpath(__file__) != os.path.realpath(target):
+        shutil.copyfile(__file__, target)
+    if os.name == "nt":  # Claude Code may run this through Git Bash: forward slashes, quoted
+        command = " ".join('"' + p.replace("\\", "/") + '"' for p in (sys.executable, target))
+    else:
+        command = f"{shlex.quote(sys.executable)} {shlex.quote(target)}"
+    want = {"type": "command", "command": command}
+    if old != want:
+        data["statusLine"] = want
+        write_settings(settings, data)
+    print(f"On. Script: {target}\nSetting: statusLine in {settings}")
+    return 0
+
+
+def uninstall() -> int:
+    settings = os.path.join(claude_dir(), "settings.json")
+    data = read_settings(settings)
+    if not is_ours(data.get("statusLine")):
+        print("Not installed. Nothing changed.")
+        return 0
+    del data["statusLine"]
+    write_settings(settings, data)
+    print(f"Off. Removed statusLine from {settings}")
+    return 0
+
+
+def demo() -> int:
+    here = os.getcwd()
+    for pct, used in ((None, 0), (12, 24_000), (67, 134_000), (91, 182_000)):
+        ctx = {"used_percentage": pct, "total_input_tokens": used}
+        print(render({"workspace": {"project_dir": here}, "context_window": ctx}, 80) + "\n")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if "--install" in argv:
+        return install("--force" in argv)
+    if "--uninstall" in argv:
+        return uninstall()
+    if "--demo" in argv:
+        return demo()
+    if argv or sys.stdin.isatty():
+        print(__doc__)
+        return 0 if not argv or argv[0] in ("-h", "--help") else 2
+    try:
+        data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    except ValueError:
+        print("Context bar: could not read the session data")
+        return 0
+    columns = os.environ.get("COLUMNS", "")
+    print(render(data, int(columns) if columns.isdigit() else 80))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
