@@ -1,16 +1,16 @@
 # claude-context-bar
 
-Two things at the bottom of the Claude Code terminal:
+Two things on one line at the bottom of the Claude Code terminal:
 
 1. **Context bar:** how full the session's memory is.
 2. **Folder:** where this Claude session was started.
 
 ```
-Context ████████░░░░░░░░░░░░ 42% used (84k tokens)
-📁 ~/src/my-project
+Context ████████░░░░░░░░░░░░ 42% used (84k tokens)  📁 ~/src/my-project
 ```
 
-If Claude moves to another folder during the session, a third line shows it (`📁 now in ...`).
+If Claude moves to another folder during the session, the line adds `(now in ...)`.
+In a narrow window it drops the token count first, then shortens the bar. The path is cut last.
 
 ## Turn it on
 

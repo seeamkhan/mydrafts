@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code status line: a context bar, and the folder the session started in.
+"""Claude Code status line, on one row: a context bar, and the folder the session started in.
 
 Claude Code pipes session JSON to this script and shows what it prints.
 Standard library only. No network, no tokens.
@@ -12,18 +12,18 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import sys
 import tempfile
 import time
 
-BAR_WIDTH = 20
 WARN_AT, HIGH_AT = 60, 80  # percent: green below 60, orange from 60, red from 80
 # 256-colour codes that stay readable on light and dark terminals
 GREEN, ORANGE, RED, GREY = 34, 166, 160, 244
 INSTALLED_NAME = "context_bar.py"
-FOLDER = "📁 "  # takes 3 columns: the icon counts as 2
+FOLDER = "📁 "
 
 
 def paint(text: str, code: int) -> str:
@@ -54,37 +54,54 @@ def short_path(path: str, room: int) -> str:
     return path[:head] + "…" + path[-(keep - head):]
 
 
-def context_line(ctx: dict) -> str:
+def width(text: str) -> int:
+    """Columns on screen: colour codes take none, the folder icon takes two."""
+    return len(re.sub(r"\033\[[0-9;]*m", "", text)) + text.count("📁")
+
+
+def context_part(ctx: dict, bar: int, with_tokens: bool) -> str:
     pct = ctx.get("used_percentage")
     if pct is None:  # no reply yet in this session
-        return "Context " + paint("░" * BAR_WIDTH, GREY) + " starts after the first reply"
+        return "Context " + paint("░" * bar, GREY) + " new"
     shown = max(0, min(100, pct))
-    filled = round(shown * BAR_WIDTH / 100)
+    filled = round(shown * bar / 100)
     if shown > 0:
         filled = max(filled, 1)
     colour = RED if shown >= HIGH_AT else ORANGE if shown >= WARN_AT else GREEN
     line = (
         "Context "
         + paint("█" * filled, colour)
-        + paint("░" * (BAR_WIDTH - filled), GREY)
+        + paint("░" * (bar - filled), GREY)
         + " "
         + paint(f"{shown:.0f}% used", colour)
     )
     used = ctx.get("total_input_tokens")
-    return line + (f" ({tokens(used)} tokens)" if used else "")
+    return line + (f" ({tokens(used)} tokens)" if used and with_tokens else "")
 
 
 def render(data: dict, columns: int) -> str:
+    """One line. Short of room: drop the token count, then shorten the bar,
+    then drop "now in", and only then cut the middle of the path."""
     room = max(columns - 4, 20)  # Claude Code needs 4 columns of spacing
+    ctx = data.get("context_window") or {}
     ws = data.get("workspace") or {}
     now = ws.get("current_dir") or data.get("cwd") or ""
     start = ws.get("project_dir") or now
-    lines = [context_line(data.get("context_window") or {})]
-    if start:
-        lines.append(FOLDER + short_path(start, room - 3))
+    left_parts = [context_part(ctx, 20, True), context_part(ctx, 20, False), context_part(ctx, 10, False)]
+    if not start:
+        return left_parts[0]
+    folders = [short_path(start, 10_000)]
     if now and now != start:
-        lines.append(FOLDER + "now in " + short_path(now, room - 10))
-    return "\n".join(lines)
+        inside = now.startswith(start.rstrip(os.sep) + os.sep)
+        moved = clean(os.path.relpath(now, start)) if inside else short_path(now, 10_000)
+        folders.insert(0, f"{folders[0]} (now in {moved})")
+    for folder in folders:
+        for left in left_parts:
+            line = f"{left}  {FOLDER}{folder}"
+            if width(line) <= room:
+                return line
+    left = f"{left_parts[-1]}  {FOLDER}"
+    return left + short_path(start, room - width(left))
 
 
 def claude_dir() -> str:
@@ -155,7 +172,7 @@ def demo() -> int:
     here = os.getcwd()
     for pct, used in ((None, 0), (12, 24_000), (67, 134_000), (91, 182_000)):
         ctx = {"used_percentage": pct, "total_input_tokens": used}
-        print(render({"workspace": {"project_dir": here}, "context_window": ctx}, 80) + "\n")
+        print(render({"workspace": {"project_dir": here}, "context_window": ctx}, 120))
     return 0
 
 

@@ -28,40 +28,56 @@ def session(pct, project="/work/app", current="/work/app", used=84_000):
 
 
 class Render(unittest.TestCase):
-    def test_bar_and_folder(self):
-        _, lines = show(session(42))
-        self.assertEqual(lines, ["Context " + "█" * 8 + "░" * 12 + " 42% used (84k tokens)",
-                                 "📁 /work/app"])
+    def one(self, data, columns="120"):
+        _, lines = show(data, columns)
+        self.assertEqual(len(lines), 1)
+        self.assertLessEqual(len(lines[0]) + lines[0].count("📁"), int(columns) - 4)
+        return lines[0]
+
+    def test_bar_and_folder_on_one_line(self):
+        self.assertEqual(self.one(session(42)),
+                         "Context " + "█" * 8 + "░" * 12 + " 42% used (84k tokens)  📁 /work/app")
 
     def test_colour_changes_as_it_fills(self):
         for pct, code in ((59, 34), (60, 166), (79, 166), (80, 160), (100, 160)):
             self.assertIn(f"\033[38;5;{code}m█", show(session(pct))[0], pct)
 
     def test_before_first_reply(self):
-        _, lines = show(session(None, used=0))
-        self.assertIn("starts after the first reply", lines[0])
+        self.assertEqual(self.one(session(None, used=0)), "Context " + "░" * 20 + " new  📁 /work/app")
 
     def test_small_use_still_shows_one_block(self):
-        self.assertEqual(show(session(1))[1][0].count("█"), 1)
+        self.assertEqual(self.one(session(1)).count("█"), 1)
 
     def test_shows_current_folder_only_when_it_moved(self):
-        _, lines = show(session(5, current="/work/app/docs"))
-        self.assertEqual(lines[1:], ["📁 /work/app", "📁 now in /work/app/docs"])
+        self.assertTrue(self.one(session(5, current="/work/app/docs")).endswith("📁 /work/app (now in docs)"))
+        self.assertTrue(self.one(session(5, current="/work/app2")).endswith("📁 /work/app (now in /work/app2)"))
 
     def test_home_is_shortened(self):
         home = os.path.expanduser("~")
-        self.assertEqual(show(session(5, project=home + "/x", current=home + "/x"))[1][1], "📁 ~/x")
+        self.assertTrue(self.one(session(5, project=home + "/x", current=home + "/x")).endswith("📁 ~/x"))
+
+    def test_gives_up_extras_before_cutting_the_path(self):
+        path = "/work/some/long/project"
+        data = session(42, project=path, current=path)
+        self.assertIn("tokens", self.one(data, "90"))
+        line = self.one(data, "70")
+        self.assertNotIn("tokens", line)
+        self.assertEqual(line.count("█") + line.count("░"), 20)
+        line = self.one(data, "60")
+        self.assertEqual(line.count("█") + line.count("░"), 10)
+        self.assertTrue(line.endswith(path))
 
     def test_long_path_fits_and_keeps_the_end(self):
         path = "/a" + "/folder" * 30 + "/last"
-        _, lines = show(session(5, project=path, current=path), columns="60")
-        self.assertLessEqual(len(lines[1]) + 1, 56)  # the icon is 2 columns wide
-        self.assertTrue(lines[1].endswith("/last"))
+        for columns in ("60", "80", "120"):
+            line = self.one(session(5, project=path, current=path), columns)
+            self.assertIn("…", line)
+            self.assertTrue(line.endswith("/last"))
 
     def test_control_characters_are_dropped(self):
-        out, _ = show(session(5, project="/a\033[2Jb\nc", current="/a\033[2Jb\nc"))
+        out, lines = show(session(5, project="/a\033[2Jb\nc", current="/a\033[2Jb\nc"))
         self.assertNotIn("\033[2J", out)
-        self.assertEqual(len(out.splitlines()), 2)
+        self.assertEqual(len(lines), 1)
 
     def test_missing_fields_and_bad_input(self):
         self.assertEqual(len(show({})[1]), 1)
